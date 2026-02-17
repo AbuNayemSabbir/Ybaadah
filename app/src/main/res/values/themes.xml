@@ -12,7 +12,6 @@
         <item name="colorOnSecondary">@color/text_on_accent</item>
         
         <!-- Status bar and navigation colors -->
-        <item name="android:statusBarColor">@color/primary_dark</item>
         <item name="android:navigationBarColor">@color/primary_dark</item>
         
         <!-- Background colors -->
@@ -30,13 +29,16 @@
         <item name="materialButtonStyle">@style/Widget.Ebda.Button</item>
         <item name="materialCardViewStyle">@style/Widget.Ebda.CardView</item>
         <item name="textInputStyle">@style/Widget.Ebda.TextInputLayout</item>
-
+        <item name="android:statusBarColor">@color/status_bar_color</item>
+        <item name="android:windowLightStatusBar">true</item>
     </style>
     <style name="AppTheme" parent="Theme.AppCompat.Light.DarkActionBar">
         <!-- Customize your theme here -->
         <item name="colorPrimary">#00BCD4</item>
         <item name="colorPrimaryDark">#0097A7</item>
         <item name="colorAccent">#00BCD4</item>
+        <item name="android:statusBarColor">@color/status_bar_color</item>
+        <item name="android:windowLightStatusBar">true</item>
     </style>
     <style name="Theme.Ebda" parent="Base.Theme.Ebda" />
     

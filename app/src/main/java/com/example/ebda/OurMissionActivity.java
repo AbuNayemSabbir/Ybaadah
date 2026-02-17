@@ -1,12 +1,15 @@
 package com.example.ebda;
 
 import android.annotation.SuppressLint;
+import android.graphics.Color;
 import android.os.Bundle;
 import android.view.View;
+import android.view.Window;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.ImageButton;
+import android.widget.TextView;
 
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.Toolbar;
@@ -18,7 +21,11 @@ public class OurMissionActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_our_mission);
+        Window window = getWindow();
+        window.setStatusBarColor(Color.parseColor("#174154"));
 
+        // For light status bar (dark icons) - API 23+
+        window.getDecorView().setSystemUiVisibility(0);
 
 
         // Set up toolbar with manual back button

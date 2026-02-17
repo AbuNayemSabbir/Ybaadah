@@ -36,6 +36,7 @@ public class PrayerForegroundService extends Service {
     // Track which prayers have had warnings shown
     private final Set<String> warningsShown = new HashSet<>();
     private SharedPreferences namajPreferences;
+    private SharedPreferences warningPreferences; // Add this line
     
     // Add these two declarations
     private Handler handler;
@@ -45,6 +46,11 @@ public class PrayerForegroundService extends Service {
     public void onCreate() {
         super.onCreate();
         namajPreferences = getSharedPreferences("NamajPreferences", Context.MODE_PRIVATE);
+        warningPreferences = getSharedPreferences("WarningPreferences", Context.MODE_PRIVATE); // Add this line
+
+        // Load previously shown warnings
+        Set<String> savedWarnings = warningPreferences.getStringSet("warningsShown", new HashSet<>()); // Add this line
+        warningsShown.addAll(savedWarnings); // Add this line
 
         // Create notification channels
         createNotificationChannel();
@@ -160,9 +166,9 @@ public class PrayerForegroundService extends Service {
                 this, 0, notificationIntent, PendingIntent.FLAG_IMMUTABLE);
         
         NotificationCompat.Builder builder = new NotificationCompat.Builder(this, WARNING_CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_launcher_background)
+                .setSmallIcon(R.mipmap.ic_launcher)
                 .setContentTitle("Prayer Time Warning")
-                .setContentText(prayerTitle + " prayer will start at " + startTime + " (in 5 minutes).")
+                .setContentText("Your phone will silent after 5 minutes, if need temporary hold ! go to app inside")
                 .setContentIntent(pendingIntent)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setAutoCancel(true)
@@ -170,6 +176,11 @@ public class PrayerForegroundService extends Service {
     
         NotificationManager notificationManager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         notificationManager.notify(WARNING_NOTIFICATION_ID + prayerTitle.hashCode(), builder.build());
+
+        // Save the updated warningsShown set to SharedPreferences
+        SharedPreferences.Editor editor = warningPreferences.edit();
+        editor.putStringSet("warningsShown", new HashSet<>(warningsShown));
+        editor.apply();
     }
 
     @Override
@@ -210,7 +221,7 @@ public class PrayerForegroundService extends Service {
                 this, 0, notificationIntent, PendingIntent.FLAG_IMMUTABLE);
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(this, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_launcher_background)
+                .setSmallIcon(R.mipmap.ic_launcher)
                 .setContentTitle("Prayer Times")
                 .setContentText(message)
                 .setContentIntent(pendingIntent)
@@ -224,6 +235,14 @@ public class PrayerForegroundService extends Service {
         Calendar calendar = Calendar.getInstance();
         SimpleDateFormat sdf = new SimpleDateFormat("HH:mm", Locale.getDefault());
         String currentTime = sdf.format(calendar.getTime());
+        
+        // Clear warnings at midnight
+        if (currentTime.equals("00:00")) {
+            warningsShown.clear();
+            SharedPreferences.Editor editor = warningPreferences.edit();
+            editor.putStringSet("warningsShown", new HashSet<>());
+            editor.apply();
+        }
         
         // Check regular prayers
         checkPrayerTime("Fajr", currentTime);

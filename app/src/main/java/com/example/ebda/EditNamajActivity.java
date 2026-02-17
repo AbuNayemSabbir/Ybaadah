@@ -1,15 +1,18 @@
 package com.example.ebda;
 
 import android.Manifest;
+import android.annotation.SuppressLint;
 import android.app.AlertDialog;
 import android.app.TimePickerDialog;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
+import android.view.Window;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.EditText;
@@ -31,6 +34,7 @@ import androidx.core.content.ContextCompat;
 import java.lang.reflect.Field;
 import java.util.Calendar;
 import java.util.Locale;
+import java.util.Objects;
 
 public class EditNamajActivity extends AppCompatActivity {
 
@@ -56,6 +60,11 @@ public class EditNamajActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_edit_namaj);
+        Window window = getWindow();
+        window.setStatusBarColor(Color.parseColor("#174154"));
+
+        // For light status bar (dark icons) - API 23+
+        window.getDecorView().setSystemUiVisibility(0);
 
         // Initialize permission launcher
         requestPermissionLauncher = registerForActivityResult(
@@ -119,6 +128,8 @@ public class EditNamajActivity extends AppCompatActivity {
                 }
             }
         });
+
+        // Our Mission functionality moved to footer
     }
 
     private boolean checkAndRequestNotificationPermission() {
@@ -178,10 +189,10 @@ public class EditNamajActivity extends AppCompatActivity {
         Intent intent = new Intent(this, HomeActivity.class);
         startActivity(intent);
     }
+    
     // Method to setup each edit card
     private void setupEditCard(String prayerName, int cardId, int startTimeEditTextId, int finishTimeEditTextId, int titleTextViewId) {
         // Get references to the views
-        // Change this line in the setupEditCard method
         RelativeLayout cardView = findViewById(cardId);
         TextView titleTextView = findViewById(titleTextViewId);
         EditText startTimeEditText = findViewById(startTimeEditTextId);
@@ -189,7 +200,7 @@ public class EditNamajActivity extends AppCompatActivity {
 
         // Set the title text
         if (titleTextView != null) {
-            titleTextView.setText(prayerName);
+            titleTextView.setText(prayerName + " silent time:");
         }
 
         // Set up the start time edit text
@@ -197,7 +208,15 @@ public class EditNamajActivity extends AppCompatActivity {
             // Get the saved start time or use a default value
             String startTimeKey = "startTime_" + prayerName;
             String savedStartTime = namajPreferences.getString(startTimeKey, "");
-            startTimeEditText.setText(savedStartTime);
+            
+            // Convert to 12-hour format for display if it's in 24-hour format
+            if (!savedStartTime.isEmpty() && !savedStartTime.contains("AM") && !savedStartTime.contains("PM")) {
+                String displayTime = convertTo12HourFormat(savedStartTime);
+                startTimeEditText.setText(displayTime);
+                startTimeEditText.setTag(savedStartTime); // Store original 24-hour format
+            } else {
+                startTimeEditText.setText(savedStartTime);
+            }
 
             // Set up the click listener to show the time picker dialog
             startTimeEditText.setOnClickListener(v -> showTimePickerDialog(startTimeEditText));
@@ -208,10 +227,44 @@ public class EditNamajActivity extends AppCompatActivity {
             // Get the saved finish time or use a default value
             String finishTimeKey = "finishTime_" + prayerName;
             String savedFinishTime = namajPreferences.getString(finishTimeKey, "");
-            finishTimeEditText.setText(savedFinishTime);
+            
+            // Convert to 12-hour format for display if it's in 24-hour format
+            if (!savedFinishTime.isEmpty() && !savedFinishTime.contains("AM") && !savedFinishTime.contains("PM")) {
+                String displayTime = convertTo12HourFormat(savedFinishTime);
+                finishTimeEditText.setText(displayTime);
+                finishTimeEditText.setTag(savedFinishTime); // Store original 24-hour format
+            } else {
+                finishTimeEditText.setText(savedFinishTime);
+            }
 
             // Set up the click listener to show the time picker dialog
             finishTimeEditText.setOnClickListener(v -> showTimePickerDialog(finishTimeEditText));
+        }
+    }
+
+    // Helper method to convert 24-hour format to 12-hour format
+    private String convertTo12HourFormat(String time24) {
+        try {
+            if (time24.isEmpty() || time24.contains("AM") || time24.contains("PM")) {
+                return time24;
+            }
+            
+            String[] parts = time24.split(":");
+            if (parts.length != 2) {
+                return time24;
+            }
+            
+            int hour = Integer.parseInt(parts[0]);
+            int minute = Integer.parseInt(parts[1]);
+            
+            String amPm = hour < 12 ? "AM" : "PM";
+            int hour12 = hour % 12;
+            if (hour12 == 0) hour12 = 12;
+            
+            return String.format(Locale.getDefault(), "%02d:%02d %s", hour12, minute, amPm);
+        } catch (Exception e) {
+            e.printStackTrace();
+            return time24;
         }
     }
 
@@ -227,19 +280,22 @@ public class EditNamajActivity extends AppCompatActivity {
         boolean existingIshaDeactivated = namajPreferences.getBoolean("deactivate_Isha", false);
         boolean existingJummahDeactivated = namajPreferences.getBoolean("deactivate_Jummah", false);
 
-        fajrStartTime = startTimeEditText1.getText().toString();
-        fajrFinishTime = finishTimeEditText1.getText().toString();
+        // For each prayer time, get the 24-hour format from the tag if available
+        // Otherwise use the displayed text (for backward compatibility)
+        
+        // Fajr
+        fajrStartTime = getTimeValue(startTimeEditText1);
+        fajrFinishTime = getTimeValue(finishTimeEditText1);
         editor.putString("Fajr", "Fajr");
         editor.putString("startTime_Fajr", fajrStartTime);
         editor.putString("finishTime_Fajr", fajrFinishTime);
-        // Set active status to true if both start and finish times are provided
         fajrActive = !fajrStartTime.isEmpty() && !fajrFinishTime.isEmpty();
         editor.putBoolean("active_Fajr", fajrActive);
-        // Preserve the user's deactivation choice
         editor.putBoolean("deactivate_Fajr", existingFajrDeactivated);
 
-        dhuhrStartTime = startTimeEditText2.getText().toString();
-        dhuhrFinishTime = finishTimeEditText2.getText().toString();
+        // Dhuhr
+        dhuhrStartTime = getTimeValue(startTimeEditText2);
+        dhuhrFinishTime = getTimeValue(finishTimeEditText2);
         editor.putString("Dhuhr", "Dhuhr");
         editor.putString("startTime_Dhuhr", dhuhrStartTime);
         editor.putString("finishTime_Dhuhr", dhuhrFinishTime);
@@ -247,8 +303,9 @@ public class EditNamajActivity extends AppCompatActivity {
         editor.putBoolean("active_Dhuhr", dhuhrActive);
         editor.putBoolean("deactivate_Dhuhr", existingDhuhrDeactivated);
 
-        asrStartTime = startTimeEditText3.getText().toString();
-        asrFinishTime = finishTimeEditText3.getText().toString();
+        // Asr
+        asrStartTime = getTimeValue(startTimeEditText3);
+        asrFinishTime = getTimeValue(finishTimeEditText3);
         editor.putString("Asr", "Asr");
         editor.putString("startTime_Asr", asrStartTime);
         editor.putString("finishTime_Asr", asrFinishTime);
@@ -256,8 +313,9 @@ public class EditNamajActivity extends AppCompatActivity {
         editor.putBoolean("active_Asr", asrActive);
         editor.putBoolean("deactivate_Asr", existingAsrDeactivated);
 
-        maghribStartTime = startTimeEditText4.getText().toString();
-        maghribFinishTime = finishTimeEditText4.getText().toString();
+        // Maghrib
+        maghribStartTime = getTimeValue(startTimeEditText4);
+        maghribFinishTime = getTimeValue(finishTimeEditText4);
         editor.putString("Maghrib", "Maghrib");
         editor.putString("startTime_Maghrib", maghribStartTime);
         editor.putString("finishTime_Maghrib", maghribFinishTime);
@@ -265,8 +323,9 @@ public class EditNamajActivity extends AppCompatActivity {
         editor.putBoolean("active_Maghrib", maghribActive);
         editor.putBoolean("deactivate_Maghrib", existingMaghribDeactivated);
 
-        ishaStartTime = startTimeEditText5.getText().toString();
-        ishaFinishTime = finishTimeEditText5.getText().toString();
+        // Isha
+        ishaStartTime = getTimeValue(startTimeEditText5);
+        ishaFinishTime = getTimeValue(finishTimeEditText5);
         editor.putString("Isha", "Isha");
         editor.putString("startTime_Isha", ishaStartTime);
         editor.putString("finishTime_Isha", ishaFinishTime);
@@ -274,8 +333,9 @@ public class EditNamajActivity extends AppCompatActivity {
         editor.putBoolean("active_Isha", ishaActive);
         editor.putBoolean("deactivate_Isha", existingIshaDeactivated);
 
-        jummahStartTime = startTimeEditText6.getText().toString();
-        jummahFinishTime = finishTimeEditText6.getText().toString();
+        // Jummah
+        jummahStartTime = getTimeValue(startTimeEditText6);
+        jummahFinishTime = getTimeValue(finishTimeEditText6);
         editor.putString("Jummah", "Jummah");
         editor.putString("startTime_Jummah", jummahStartTime);
         editor.putString("finishTime_Jummah", jummahFinishTime);
@@ -286,44 +346,134 @@ public class EditNamajActivity extends AppCompatActivity {
         editor.apply();
     }
 
+    // Helper method to get the 24-hour time value from an EditText
+    private String getTimeValue(EditText editText) {
+        if (editText.getText().toString().isEmpty()) {
+            return "";
+        }
+        
+        // If we have a tag with 24-hour format, use it
+        if (editText.getTag() != null) {
+            return editText.getTag().toString();
+        }
+        
+        // Otherwise, use the displayed text (for backward compatibility)
+        return editText.getText().toString();
+    }
+
     // Method to show time picker dialog
-    // Update the showTimePickerDialog method to use keyboard input
     private void showTimePickerDialog(final EditText editText) {
         Calendar calendar = Calendar.getInstance();
         int hour = calendar.get(Calendar.HOUR_OF_DAY);
         int minute = calendar.get(Calendar.MINUTE);
-    
+
         TimePickerDialog timePickerDialog = new TimePickerDialog(
                 this,
-                R.style.TimePickerTheme, // Add this custom style
+                R.style.TimePickerTheme, // Custom style
                 new TimePickerDialog.OnTimeSetListener() {
                     @Override
                     public void onTimeSet(TimePicker view, int hourOfDay, int minute) {
-                        String formattedTime = String.format(Locale.getDefault(), "%02d:%02d", hourOfDay, minute);
-                        editText.setText(formattedTime);
+                        // Save in 24-hour format for internal use
+                        String timeValue24h = String.format(Locale.getDefault(), "%02d:%02d", hourOfDay, minute);
+
+                        // Display in 12-hour format with AM/PM
+                        String amPm = hourOfDay < 12 ? "AM" : "PM";
+                        int hour12 = hourOfDay % 12;
+                        if (hour12 == 0) hour12 = 12;
+                        String displayTime = String.format(Locale.getDefault(), "%02d:%02d %s", hour12, minute, amPm);
+
+                        // Set the display text to 12-hour format
+                        editText.setText(displayTime);
+
+                        // Store the actual 24-hour value in the tag for saving
+                        editText.setTag(timeValue24h);
                     }
                 },
                 hour,
                 minute,
-                android.text.format.DateFormat.is24HourFormat(this)
+                false // Always use 12-hour format for display
         );
-        
+
         // Set input mode to keyboard
-        timePickerDialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
-        
-        // Try to show keyboard input directly
+        Objects.requireNonNull(timePickerDialog.getWindow()).setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+
+        // Add Hour and Minute labels and color AM/PM
         try {
-            Field field = timePickerDialog.getClass().getDeclaredField("mTimePicker");
+            @SuppressLint("DiscouragedPrivateApi") Field field = timePickerDialog.getClass().getDeclaredField("mTimePicker");
             field.setAccessible(true);
             TimePicker timePicker = (TimePicker) field.get(timePickerDialog);
-            //timePicker.set(TimePicker.MODE_SPINNER);
+
+            // Add custom title to the dialog
+            timePickerDialog.setTitle("Select Hour and Minute");
+
+            if (timePicker != null) {
+                // Method 1: Try multiple possible AM/PM view IDs
+                colorAmPmViews(timePicker);
+            }
         } catch (Exception e) {
             e.printStackTrace();
         }
-        
+
         timePickerDialog.show();
     }
 
+    // Helper method to color AM/PM views
+    private void colorAmPmViews(TimePicker timePicker) {
+        try {
+            // List of possible AM/PM view resource identifiers
+            String[] amPmIds = {
+                    "android:id/am_pm_picker",
+                    "android:id/amPm",
+                    "android:id/am_pm",
+                    "android:id/ampm_picker"
+            };
+
+            for (String id : amPmIds) {
+                try {
+                    int resourceId = getResources().getIdentifier(id.replace("android:id/", ""), "id", "android");
+                    if (resourceId != 0) {
+                        View amPmView = timePicker.findViewById(resourceId);
+                        if (amPmView != null) {
+                            if (amPmView instanceof TextView) {
+                                ((TextView) amPmView).setTextColor(getResources().getColor(R.color.error));
+                                return; // Success, exit
+                            }
+                        }
+                    }
+                } catch (Exception e) {
+                    // Continue to next ID
+                }
+            }
+
+            // Method 2: Search recursively through all child views
+            searchAndColorAmPmViews(timePicker);
+
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+    // Recursive method to find and color AM/PM TextViews
+    private void searchAndColorAmPmViews(View view) {
+        try {
+            if (view instanceof TextView) {
+                TextView textView = (TextView) view;
+                String text = textView.getText().toString().toUpperCase();
+
+                // Check if this TextView contains AM/PM text
+                if (text.contains("AM") || text.contains("PM")) {
+                    textView.setTextColor(getResources().getColor(R.color.error));
+                }
+            } else if (view instanceof android.view.ViewGroup) {
+                android.view.ViewGroup viewGroup = (android.view.ViewGroup) view;
+                for (int i = 0; i < viewGroup.getChildCount(); i++) {
+                    searchAndColorAmPmViews(viewGroup.getChildAt(i));
+                }
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
     // Add this new method to validate time inputs
     private boolean validateTimeInputs() {
         boolean isValid = isPairValid(startTimeEditText1.getText().toString(), finishTimeEditText1.getText().toString());

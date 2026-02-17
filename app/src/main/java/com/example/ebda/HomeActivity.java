@@ -1,11 +1,16 @@
 package com.example.ebda;
 
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.os.Bundle;
+import android.text.Spannable;
+import android.text.SpannableString;
+import android.text.style.ForegroundColorSpan;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.view.Window;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -14,7 +19,11 @@ import android.widget.Switch;
 import android.widget.CompoundButton;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
+import android.view.View;
+
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
 
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
@@ -31,6 +40,12 @@ public class HomeActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_home);
+
+        Window window = getWindow();
+        window.setStatusBarColor(Color.parseColor("#174154"));
+
+        // For light status bar (dark icons) - API 23+
+        window.getDecorView().setSystemUiVisibility(0);
 
         namajLayout = findViewById(R.id.namajLayout);
         Button editNamajButton = findViewById(R.id.editNamajButton);
@@ -59,6 +74,8 @@ public class HomeActivity extends AppCompatActivity {
                 goToCardActivity();
             }
         });
+
+        // Our Mission functionality moved to footer
 
         // Add warning notification button functionality
 //        Button warningNotificationButton = findViewById(R.id.warningNotificationButton);
@@ -117,6 +134,7 @@ public class HomeActivity extends AppCompatActivity {
         Intent intent = new Intent(this, EditNamajActivity.class);
         startActivity(intent);
     }
+    
     private void startForegroundService() {
         Intent serviceIntent = new Intent(this, PrayerForegroundService.class);
         stopService(serviceIntent);
@@ -163,7 +181,8 @@ public class HomeActivity extends AppCompatActivity {
                 TextView titleTextView = cardView.findViewById(R.id.cardTitleTextView);
                 TextView timeTextView = cardView.findViewById(R.id.cardTimeTextView);
                 TextView statusTextView = cardView.findViewById(R.id.statusTextView);
-                Switch activeSwitch = cardView.findViewById(R.id.activeSwitch);
+                // Change from Switch to SwitchMaterial
+                com.google.android.material.switchmaterial.SwitchMaterial activeSwitch = cardView.findViewById(R.id.activeSwitch);
                 Button deleteButton = cardView.findViewById(R.id.deleteButton);
     
                 String startTime = namajPreferences.getString(startTimeKey, "");
@@ -185,11 +204,39 @@ public class HomeActivity extends AppCompatActivity {
                 } catch (ParseException e) {
                     e.printStackTrace();
                 }
-    
-                titleTextView.setText(prayerTitle);
-                timeTextView.setText(String.format("%s - %s", displayStartTime, displayFinishTime));
-    
 
+                // Set the title text
+                titleTextView.setText(prayerTitle + " silent time: ");
+
+// Create the time text with colored "From" and "to"
+                String timeText = String.format("From  %s  to  %s  ", displayStartTime, displayFinishTime);
+                SpannableString spannableTimeText = new SpannableString(timeText);
+
+// Find positions of "From" and "to"
+                int fromStart = timeText.indexOf("From");
+                int fromEnd = fromStart + "From".length();
+
+                int toStart = timeText.indexOf(" to ");
+                int toEnd = toStart + " to ".length();
+
+// Apply color to "From"
+                spannableTimeText.setSpan(
+                        new ForegroundColorSpan(Color.parseColor("#22637c")), // Change to your color
+                        fromStart,
+                        fromEnd,
+                        Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+                );
+
+// Apply color to "to"
+                spannableTimeText.setSpan(
+                        new ForegroundColorSpan(Color.parseColor("#22637c")), // Change to your color
+                        toStart,
+                        toEnd,
+                        Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+                );
+
+// Set the spannable text to TextView
+                timeTextView.setText(spannableTimeText);
                 // In the displayNamajCards method, after setting the switch state:
                 boolean switchState = !isDeactivated && isActive;
                 activeSwitch.setChecked(switchState);
@@ -235,22 +282,45 @@ public class HomeActivity extends AppCompatActivity {
                 deleteButton.setOnClickListener(new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
-                        // Delete prayer time from SharedPreferences
-                        deleteNamajPreferences(finalPrayerTitle);
-
-                        // Remove the card from the layout
-                        namajLayout.removeView(cardView);
-
-                        // Show feedback to user
-                        Toast.makeText(HomeActivity.this, finalPrayerTitle + " prayer time deleted", Toast.LENGTH_SHORT).show();
-
-                        // Restart the service if any prayer is still active
-                        if (isAnyPrayerActive()) {
-                            stopForegroundService();
-                            startForegroundService();
-                        } else {
-                            stopForegroundService();
-                        }
+                        // Show confirmation dialog before deleting
+                        AlertDialog.Builder builder = new AlertDialog.Builder(HomeActivity.this);
+                        builder.setTitle("Confirm Delete");
+                        builder.setMessage("Are you sure you want to delete " + finalPrayerTitle + " silent time?");
+                        
+                        // Add Yes button
+                        builder.setPositiveButton("Yes", new DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(DialogInterface dialog, int which) {
+                                // Delete prayer time from SharedPreferences
+                                deleteNamajPreferences(finalPrayerTitle);
+                                
+                                // Remove the card from the layout
+                                namajLayout.removeView(cardView);
+                                
+                                // Show feedback to user
+                                Toast.makeText(HomeActivity.this, finalPrayerTitle + " prayer time deleted", Toast.LENGTH_SHORT).show();
+                                
+                                // Restart the service if any prayer is still active
+                                if (isAnyPrayerActive()) {
+                                    stopForegroundService();
+                                    startForegroundService();
+                                } else {
+                                    stopForegroundService();
+                                }
+                            }
+                        });
+                        
+                        // Add No button
+                        builder.setNegativeButton("No", new DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(DialogInterface dialog, int which) {
+                                // Just dismiss the dialog
+                                dialog.dismiss();
+                            }
+                        });
+                        
+                        // Show the dialog
+                        builder.show();
                     }
                 });
 
@@ -261,13 +331,7 @@ public class HomeActivity extends AppCompatActivity {
 
     // Helper method to update status text based on switch state
     private void updateStatusText(TextView statusTextView, boolean isActive) {
-        if (isActive) {
-            statusTextView.setText("Silent mode will be activated during this time");
-            statusTextView.setTextColor(getResources().getColor(R.color.success));
-        } else {
-            statusTextView.setText("Silent mode is currently disabled for this time");
-            statusTextView.setTextColor(getResources().getColor(R.color.text_secondary));
-        }
+
     }
     
     // Helper method to check if any prayer is active
@@ -300,15 +364,15 @@ public class HomeActivity extends AppCompatActivity {
     }
     
     // Helper method to update switch colors based on state
-    private void updateSwitchColors(Switch switchView, boolean isActive) {
+    private void updateSwitchColors(com.google.android.material.switchmaterial.SwitchMaterial switchView, boolean isActive) {
         if (isActive) {
             // Blue color for active state - using direct color values for reliability
-            switchView.setThumbTintList(ColorStateList.valueOf(Color.parseColor("#2196F3"))); // Blue
-            switchView.setTrackTintList(ColorStateList.valueOf(Color.parseColor("#2BDEFB"))); // Light Blue
+            switchView.setThumbTintList(ColorStateList.valueOf(Color.parseColor("#E3B652"))); // Blue
+            switchView.setTrackTintList(ColorStateList.valueOf(Color.parseColor("#E2CCAC"))); // Light Blue
         } else {
             // Grey color for inactive state - using direct color values for reliability
             switchView.setThumbTintList(ColorStateList.valueOf(Color.parseColor("#9E9E9E"))); // Grey
-            switchView.setTrackTintList(ColorStateList.valueOf(Color.parseColor("#83D3D3"))); // Light Grey
+            switchView.setTrackTintList(ColorStateList.valueOf(Color.parseColor("#E2CCAC"))); // Light Grey
         }
     }
 }

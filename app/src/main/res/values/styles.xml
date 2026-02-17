@@ -35,7 +35,11 @@
         <item name="contentPadding">16dp</item>
         <item name="cardBackgroundColor">@color/white</item>
     </style>
-    
+
+
+    <style name="CustomTimePicker" parent="android:Widget.Material.TimePicker">
+        <item name="android:textColorPrimary">@color/accent</item>
+    </style>
     <style name="Widget.Ebda.TextInputLayout" parent="Widget.MaterialComponents.TextInputLayout.OutlinedBox">
         <item name="boxCornerRadiusBottomEnd">8dp</item>
         <item name="boxCornerRadiusBottomStart">8dp</item>

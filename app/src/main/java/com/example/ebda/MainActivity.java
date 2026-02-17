@@ -5,17 +5,19 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
+import android.view.Window;
 import android.widget.Button;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
 
 public class MainActivity extends AppCompatActivity {
     Button btnGoToCardActivity;
-    Button btnOurMission;
     private SharedPreferences namajPreferences;
     private static final int REQUEST_CODE_NOTIFICATION_POLICY_ACCESS = 1001;
 
@@ -23,10 +25,16 @@ public class MainActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
+        Window window = getWindow();
+        window.setStatusBarColor(Color.parseColor("#174154"));
+
+        // For light status bar (dark icons) - API 23+
+        window.getDecorView().setSystemUiVisibility(0);
         namajPreferences = getSharedPreferences("NamajPreferences", MODE_PRIVATE);
         
         // List of prayer titles
         String[] prayerTitles = {"Fajr", "Dhuhr", "Asr", "Maghrib", "Isha", "Jummah"};
+        boolean hasPrayerData = false;
 
         for (String prayerTitle : prayerTitles) {
             String startTimeKey = "startTime_" + prayerTitle;
@@ -34,12 +42,18 @@ public class MainActivity extends AppCompatActivity {
 
             // Check if prayer data is available in SharedPreferences
             if (!namajPreferences.getString(startTimeKey,"").isEmpty() && !namajPreferences.getString(finishTimeKey,"").isEmpty()) {
-                goToHomeActivity();
+                hasPrayerData = true;
+                break;
             }
+        }
+        
+        // Only redirect to home activity if prayer data exists
+        if (hasPrayerData) {
+            goToHomeActivity();
+            return; // Exit early to prevent further execution
         }
 
         btnGoToCardActivity = findViewById(R.id.buttonGoToCardActivity);
-        btnOurMission = findViewById(R.id.buttonOurMission);
 
         btnGoToCardActivity.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -53,11 +67,19 @@ public class MainActivity extends AppCompatActivity {
             }
         });
         
-        // Add click listener for Our Mission button
-        btnOurMission.setOnClickListener(new View.OnClickListener() {
+        // Set up footer click listener for Our Mission - delay to ensure layout is loaded
+        getWindow().getDecorView().post(new Runnable() {
             @Override
-            public void onClick(View v) {
-                goToOurMissionActivity();
+            public void run() {
+                TextView textButtonOurMission = findViewById(R.id.textButtonOurMission);
+                if (textButtonOurMission != null) {
+                    textButtonOurMission.setOnClickListener(new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            goToOurMissionActivity();
+                        }
+                    });
+                }
             }
         });
         
@@ -69,15 +91,15 @@ public class MainActivity extends AppCompatActivity {
         startActivity(intent);
     }
     
-    public void goToOurMissionActivity() {
-        Intent intent = new Intent(this, OurMissionActivity.class);
-        startActivity(intent);
-    }
-    
     public void goToHomeActivity() {
         Intent intent = new Intent(this, HomeActivity.class);
         startActivity(intent);
         finishAffinity();
+    }
+    
+    public void goToOurMissionActivity() {
+        Intent intent = new Intent(this, OurMissionActivity.class);
+        startActivity(intent);
     }
 
     private boolean checkAndRequestNotificationPolicyAccess(Context context) {
