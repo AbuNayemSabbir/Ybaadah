@@ -4,6 +4,7 @@ import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
+import android.graphics.Color;
 import android.os.Bundle;
 import android.text.Spannable;
 import android.text.SpannableString;
@@ -12,18 +13,13 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.Window;
 import android.widget.Button;
+import android.widget.CompoundButton;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
-import android.widget.Switch;
-import android.widget.CompoundButton;
-import android.content.res.ColorStateList;
-import android.graphics.Color;
-import android.view.View;
 
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.core.content.ContextCompat;
 
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
@@ -75,53 +71,13 @@ public class HomeActivity extends AppCompatActivity {
             }
         });
 
-        // Our Mission functionality moved to footer
-
-        // Add warning notification button functionality
-//        Button warningNotificationButton = findViewById(R.id.warningNotificationButton);
-        SharedPreferences preferences = getSharedPreferences("AppPreferences", MODE_PRIVATE);
-      //  boolean notificationsEnabled = preferences.getBoolean("warningNotificationsEnabled", true);
-        
-        // Set initial button text based on current state
-        //updateWarningButtonText(warningNotificationButton, notificationsEnabled);
-
-        // In the warningNotificationButton onClick listener
-//        warningNotificationButton.setOnClickListener(new View.OnClickListener() {
-//            @Override
-//            public void onClick(View v) {
-//                // Toggle notification state
-//                boolean currentState = preferences.getBoolean("warningNotificationsEnabled", true);
-//                boolean newState = !currentState;
-//
-//                // Save the new state
-//                SharedPreferences.Editor editor = preferences.edit();
-//                editor.putBoolean("warningNotificationsEnabled", newState);
-//                editor.apply();
-//
-//                // Update button text
-//                updateWarningButtonText(warningNotificationButton, newState);
-//
-//                // Show feedback to user
-//                String message = newState ? "Warning notifications enabled" : "Warning notifications disabled";
-//                Toast.makeText(HomeActivity.this, message, Toast.LENGTH_SHORT).show();
-//
-//                // Restart the service to apply changes if any prayer is active
-//                if (isAnyPrayerActive()) {
-//                    stopForegroundService();
-//                    startForegroundService();
-//                }
-//            }
-//        });
+        // Ensure service is running and alarms are scheduled if any prayer is active
+        if (namajDataFound || isAnyPrayerActive()) {
+            PrayerAlarmScheduler.scheduleAllAlarms(this);
+            PrayerRescheduleWorker.enqueue(this);
+            startForegroundService();
+        }
     }
-
-    // Helper method for warning notification button
-//    private void updateWarningButtonText(Button button, boolean enabled) {
-//        if (enabled) {
-//            button.setText("Disable Warning Notifications");
-//        } else {
-//            button.setText("Enable Warning Notifications");
-//        }
-//    }
 
     @Override
     public void onBackPressed() {
@@ -137,11 +93,12 @@ public class HomeActivity extends AppCompatActivity {
     
     private void startForegroundService() {
         Intent serviceIntent = new Intent(this, PrayerForegroundService.class);
-        stopService(serviceIntent);
-
-        startService(serviceIntent);
-        Toast.makeText(HomeActivity.this, "Prayer silent system activated!", Toast.LENGTH_SHORT).show();
-
+        try {
+            androidx.core.content.ContextCompat.startForegroundService(this, serviceIntent);
+            Toast.makeText(HomeActivity.this, "Prayer silent system activated!", Toast.LENGTH_SHORT).show();
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
     }
 
     private void stopForegroundService() {
@@ -251,9 +208,6 @@ public class HomeActivity extends AppCompatActivity {
                 activeSwitch.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
                     @Override
                     public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
-                        // Stop the service first
-                        stopForegroundService();
-    
                         // Update only this prayer's deactivation status
                         SharedPreferences.Editor editor = namajPreferences.edit();
                         editor.putBoolean(deactivateKey, !isChecked);
@@ -267,13 +221,12 @@ public class HomeActivity extends AppCompatActivity {
     
                         if (isChecked) {
                             Toast.makeText(HomeActivity.this, finalPrayerTitle + " silent mode activated", Toast.LENGTH_SHORT).show();
+                            // Reschedule alarms to include this prayer again
+                            PrayerAlarmScheduler.scheduleAllAlarms(HomeActivity.this);
                         } else {
                             Toast.makeText(HomeActivity.this, finalPrayerTitle + " silent mode deactivated", Toast.LENGTH_SHORT).show();
-                        }
-    
-                        // Restart the service if any prayer is still active
-                        if (isAnyPrayerActive()) {
-                            startForegroundService();
+                            // Cancel alarms for this prayer and restore normal mode if needed
+                            PrayerAlarmScheduler.cancelAndRestoreForPrayer(HomeActivity.this, finalPrayerTitle);
                         }
                     }
                 });
@@ -291,6 +244,9 @@ public class HomeActivity extends AppCompatActivity {
                         builder.setPositiveButton("Yes", new DialogInterface.OnClickListener() {
                             @Override
                             public void onClick(DialogInterface dialog, int which) {
+                                // Cancel alarms for this prayer first
+                                PrayerAlarmScheduler.cancelAndRestoreForPrayer(HomeActivity.this, finalPrayerTitle);
+
                                 // Delete prayer time from SharedPreferences
                                 deleteNamajPreferences(finalPrayerTitle);
                                 
@@ -300,11 +256,11 @@ public class HomeActivity extends AppCompatActivity {
                                 // Show feedback to user
                                 Toast.makeText(HomeActivity.this, finalPrayerTitle + " prayer time deleted", Toast.LENGTH_SHORT).show();
                                 
-                                // Restart the service if any prayer is still active
-                                if (isAnyPrayerActive()) {
-                                    stopForegroundService();
-                                    startForegroundService();
-                                } else {
+                                // Reschedule remaining alarms
+                                PrayerAlarmScheduler.scheduleAllAlarms(HomeActivity.this);
+
+                                // If no prayers remain, stop the foreground service
+                                if (!isAnyPrayerActive()) {
                                     stopForegroundService();
                                 }
                             }

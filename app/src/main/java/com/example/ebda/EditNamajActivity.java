@@ -9,17 +9,17 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
+import android.provider.Settings;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.EditText;
-// Add this import if not already present
 import android.widget.RelativeLayout;
-// Remove or comment out this import if it's no longer needed
-// import androidx.cardview.widget.CardView;
 import android.widget.TextView;
 import android.widget.TimePicker;
 import android.widget.Toast;
@@ -27,7 +27,6 @@ import android.widget.Toast;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.cardview.widget.CardView;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 
@@ -118,7 +117,23 @@ public class EditNamajActivity extends AppCompatActivity {
                 if (validateTimeInputs()) {
                     // Check notification permission before saving
                     if (checkAndRequestNotificationPermission()) {
+                        // FIRST: Cancel all existing alarms and restore normal mode
+                        // This ensures old alarms don't persist when times are changed
+                        PrayerAlarmScheduler.cancelAllAlarms(EditNamajActivity.this);
+                        PrayerAlarmScheduler.restoreNormalModeIfNeeded(EditNamajActivity.this);
+
+                        // Save the new data
                         saveData();
+
+                        // Schedule new alarms with the updated times
+                        PrayerAlarmScheduler.scheduleAllAlarms(EditNamajActivity.this);
+
+                        // Enqueue WorkManager safety net
+                        PrayerRescheduleWorker.enqueue(EditNamajActivity.this);
+
+                        // Request battery optimization exemption (first time only)
+                        requestBatteryOptimizationExemption();
+
                         Toast.makeText(EditNamajActivity.this, "Data Saved!", Toast.LENGTH_SHORT).show();
                         goToHomeActivity();
                         startForegroundService();
@@ -188,6 +203,32 @@ public class EditNamajActivity extends AppCompatActivity {
     public void goToHomeActivity() {
         Intent intent = new Intent(this, HomeActivity.class);
         startActivity(intent);
+    }
+
+    /**
+     * Request the user to disable battery optimization for this app.
+     * This is crucial for keeping alarms and the service alive on OEM devices.
+     */
+    @SuppressLint("BatteryLife")
+    private void requestBatteryOptimizationExemption() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+            if (pm != null && !pm.isIgnoringBatteryOptimizations(getPackageName())) {
+                // Only ask once — save a flag
+                SharedPreferences prefs = getSharedPreferences("AppPreferences", MODE_PRIVATE);
+                boolean alreadyAsked = prefs.getBoolean("battery_optimization_asked", false);
+                if (!alreadyAsked) {
+                    prefs.edit().putBoolean("battery_optimization_asked", true).apply();
+                    try {
+                        Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+                        intent.setData(Uri.parse("package:" + getPackageName()));
+                        startActivity(intent);
+                    } catch (Exception e) {
+                        e.printStackTrace();
+                    }
+                }
+            }
+        }
     }
     
     // Method to setup each edit card

@@ -41,5 +41,6 @@ dependencies {
     androidTestImplementation(libs.espresso.core)
     implementation(libs.androidx.cardview)
     implementation(libs.material.v190)
+    implementation(libs.work.runtime)
 
 }
