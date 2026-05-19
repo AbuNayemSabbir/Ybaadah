@@ -48,6 +48,14 @@ public class PrayerAlarmScheduler {
 
         // Schedule midnight rescheduler to set up next day's alarms
         scheduleMidnightReschedule(context);
+
+        // CRITICAL: After scheduling, check if phone should be unmuted.
+        // The WorkManager runs this every ~15 min. If a normal (unmute) alarm was
+        // cancelled by a previous WorkManager run while the device was in Doze
+        // (before it could fire), the phone would be stuck silent forever.
+        // This call acts as a safety net — if no prayer is currently active
+        // but the phone is silent, it unmutes immediately.
+        restoreNormalModeIfNeeded(context);
     }
 
     /**
@@ -87,6 +95,17 @@ public class PrayerAlarmScheduler {
             Calendar now = Calendar.getInstance();
             if (now.get(Calendar.DAY_OF_WEEK) != Calendar.FRIDAY) {
                 Log.d(TAG, "Jummah: skipped (not Friday)");
+                return;
+            }
+        }
+
+        // On Friday, skip Dhuhr if Jummah is configured and active.
+        // Jummah IS the Friday Dhuhr — scheduling both causes unmute to fail
+        // because restoreNormalModeIfNeeded sees Dhuhr still in window after Jummah ends.
+        if (prayer.equals("Dhuhr")) {
+            Calendar now = Calendar.getInstance();
+            if (now.get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY && isJummahActiveToday(prefs)) {
+                Log.d(TAG, "Dhuhr: skipped on Friday (Jummah is the Friday prayer)");
                 return;
             }
         }
@@ -159,6 +178,13 @@ public class PrayerAlarmScheduler {
                 continue;
             }
 
+            // On Friday, skip Dhuhr if Jummah is active — same logic as scheduling.
+            // Without this, restoreNormalModeIfNeeded keeps phone silent after Jummah ends
+            // because it still sees Dhuhr window as active.
+            if (prayer.equals("Dhuhr") && now.get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY && isJummahActiveToday(prefs)) {
+                continue;
+            }
+
             Calendar startCal = parseTimeToCalendar(startTime);
             Calendar finishCal = parseTimeToCalendar(finishTime);
 
@@ -184,6 +210,20 @@ public class PrayerAlarmScheduler {
             audioManager.setRingerMode(AudioManager.RINGER_MODE_NORMAL);
             Log.d(TAG, "No active prayer — restored normal ringer mode");
         }
+    }
+
+    /**
+     * Returns true if Jummah is configured, active, and not deactivated.
+     * Used to decide whether to skip Dhuhr on Fridays.
+     */
+    private static boolean isJummahActiveToday(SharedPreferences prefs) {
+        String jummahStart = prefs.getString("startTime_Jummah", "");
+        String jummahFinish = prefs.getString("finishTime_Jummah", "");
+        boolean jummahActive = prefs.getBoolean("active_Jummah", false);
+        // FIXED: was defaulting to true (meaning "deactivated") which broke the Friday Dhuhr skip.
+        // Must match the same default used in schedulePrayerAlarms (false = not deactivated = active).
+        boolean jummahDeactivated = prefs.getBoolean("deactivate_Jummah", false);
+        return !jummahStart.isEmpty() && !jummahFinish.isEmpty() && jummahActive && !jummahDeactivated;
     }
 
     /**

@@ -137,14 +137,44 @@ public class PrayerAlarmReceiver extends BroadcastReceiver {
             manager.createNotificationChannel(channel);
         }
 
+        // Calculate the actual remaining minutes dynamically.
+        // Android Doze mode can delay alarms slightly, so "5 minutes" might fire at 3-4 min.
+        // Reading the real start time gives the user accurate information.
+        String minutesText = "a few";
+        try {
+            SharedPreferences prefs = context.getSharedPreferences("NamajPreferences", Context.MODE_PRIVATE);
+            String startTimeStr = prefs.getString("startTime_" + prayerName, "");
+            if (!startTimeStr.isEmpty()) {
+                String[] parts = startTimeStr.split(":");
+                if (parts.length == 2) {
+                    int hour = Integer.parseInt(parts[0]);
+                    int minute = Integer.parseInt(parts[1]);
+                    java.util.Calendar startCal = java.util.Calendar.getInstance();
+                    startCal.set(java.util.Calendar.HOUR_OF_DAY, hour);
+                    startCal.set(java.util.Calendar.MINUTE, minute);
+                    startCal.set(java.util.Calendar.SECOND, 0);
+                    startCal.set(java.util.Calendar.MILLISECOND, 0);
+                    long diffMs = startCal.getTimeInMillis() - System.currentTimeMillis();
+                    long diffMinutes = diffMs / 60000;
+                    if (diffMinutes > 0) {
+                        minutesText = diffMinutes + " minute" + (diffMinutes == 1 ? "" : "s");
+                    } else {
+                        minutesText = "less than a minute";
+                    }
+                }
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "Error calculating remaining minutes", e);
+        }
+
         Intent notificationIntent = new Intent(context, MainActivity.class);
         PendingIntent pendingIntent = PendingIntent.getActivity(
                 context, 0, notificationIntent, PendingIntent.FLAG_IMMUTABLE);
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, WARNING_CHANNEL_ID)
                 .setSmallIcon(R.mipmap.ic_launcher)
-                .setContentTitle("Prayer Time Warning")
-                .setContentText("Your phone will silent after 5 minutes, if need temporary hold ! go to app inside")
+                .setContentTitle(prayerName + " Prayer Time Warning")
+                .setContentText("Your phone will go silent in " + minutesText + ". Tap to open the app.")
                 .setContentIntent(pendingIntent)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setAutoCancel(true)
@@ -154,6 +184,6 @@ public class PrayerAlarmReceiver extends BroadcastReceiver {
                 (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         notificationManager.notify(WARNING_NOTIFICATION_BASE_ID + prayerName.hashCode(), builder.build());
 
-        Log.d(TAG, prayerName + ": warning notification shown");
+        Log.d(TAG, prayerName + ": warning notification shown (" + minutesText + " remaining)");
     }
 }
